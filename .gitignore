@@ -43,3 +43,4 @@ esp32/src/secrets.h
 # Docker
 *.env
 docker-compose.override.yml
+.idea
