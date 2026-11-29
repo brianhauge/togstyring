@@ -5,7 +5,8 @@
 
 Serves dashboard/public/ and answers GET /api/train/detection with fake
 presses in the same JSON shape as the real API (local timestamps, newest
-first). The train mostly runs in the morning and late afternoon, more at
+first), plus GET/PUT /api/settings (kept in memory). The newest press is
+20 seconds before start-up, so the Live tab shows the train running. The train mostly runs in the morning and late afternoon, more at
 weekends, so the time-of-day charts have something to show.
 """
 import argparse
@@ -35,10 +36,14 @@ def generate(days, seed=7):
                 t = day + timedelta(hours=min(23.99, max(0, rnd.gauss(centre, spread))))
                 if t <= now:
                     presses.append(t)
+    presses.append(now - timedelta(seconds=20))
     presses.sort()
     rows = [{"state": "button_pressed", "rounds": i + 1, "relay": "activated",
              "timestamp": t.isoformat()} for i, t in enumerate(presses)]
     return list(reversed(rows))
+
+
+SETTINGS = {"roundTripSeconds": 44}
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -46,16 +51,32 @@ class Handler(SimpleHTTPRequestHandler):
         self.data = data
         super().__init__(*args, directory=str(PUBLIC), **kwargs)
 
+    def send_json(self, obj, status=200):
+        body = json.dumps(obj).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
-        if self.path.split("?")[0] == "/api/train/detection":
-            body = json.dumps(self.data).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+        path = self.path.split("?")[0]
+        if path == "/api/train/detection":
+            self.send_json(self.data)
+        elif path == "/api/settings":
+            self.send_json(SETTINGS)
         else:
             super().do_GET()
+
+    def do_PUT(self):
+        if self.path.split("?")[0] != "/api/settings":
+            return self.send_json({"error": "not found"}, 404)
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        value = body.get("roundTripSeconds")
+        if not isinstance(value, int) or not 5 <= value <= 3600:
+            return self.send_json({"error": "roundTripSeconds must be a whole number of seconds between 5 and 3600"}, 400)
+        SETTINGS["roundTripSeconds"] = value
+        self.send_json(SETTINGS)
 
 
 if __name__ == "__main__":

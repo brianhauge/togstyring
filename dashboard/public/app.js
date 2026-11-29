@@ -8,13 +8,18 @@
 const API_URL = 'api/train/detection';
 const REFRESH_MS = 5_000;          // poll the API this often while the page is visible
 const REDRAW_MS = 60_000;          // redraw at least this often so presets follow "now"
-// Trips: the train needs about TRIP_MS for one round trip (measured 29 Nov 2026:
-// two presses 44 s apart, the second right as the first trip ended). A press
-// only starts a new trip if the previous trip has had time to finish; presses
-// while the train is still out are not counted. The tolerance absorbs small
-// speed differences and timestamps rounded to whole seconds.
-const TRIP_MS = 44_000;
+const SETTINGS_URL = 'api/settings';
+const LIVE_REFRESH_MS = 2_000;     // poll faster while the Live tab is open
+// Trips: the train needs state.tripMs for one round trip (set in the Settings
+// tab, stored by the API; 44 s measured 29 Nov 2026). A press only starts a new
+// trip if the previous trip has had time to finish; presses while the train is
+// still out are not counted. The tolerance absorbs small speed differences and
+// timestamps rounded to whole seconds.
+const DEFAULT_TRIP_MS = 44_000;
 const TRIP_TOLERANCE_MS = 4_000;
+// The layout: a 4 m x 2 m rectangle with rounded corners (corner radius is a guess).
+const TRACK = { lengthM: 4, widthM: 2, cornerM: 0.5 };
+const TRACK_METRES = 2 * (TRACK.lengthM + TRACK.widthM) - 8 * TRACK.cornerM + 2 * Math.PI * TRACK.cornerM;
 const MIN_SPAN = 30 * 60_000;          // can't zoom in closer than 30 minutes
 const MAX_BUCKETS = 120;               // timeline bar count target
 const DAY_MS = 86_400_000;
@@ -152,6 +157,8 @@ const state = {
   dataEnd: 0,
   slot: 60,             // time-of-day resolution in minutes
   range: '7',           // active preset, or null after a manual zoom
+  tripMs: DEFAULT_TRIP_MS,
+  tab: 'overview',
   trips: [],            // press times that started a trip
   ignored: [],          // press times while the train was already running
   dragging: false,      // true while the user drags a zoom selection
@@ -172,7 +179,7 @@ function computeTrips(times) {
   const ignored = [];
   let lastStart = -Infinity;
   for (const t of times) {
-    if (t - lastStart >= TRIP_MS - TRIP_TOLERANCE_MS) { trips.push(t); lastStart = t; }
+    if (t - lastStart >= state.tripMs - Math.min(TRIP_TOLERANCE_MS, state.tripMs / 4)) { trips.push(t); lastStart = t; }
     else ignored.push(t);
   }
   return { trips, ignored };
@@ -222,11 +229,11 @@ async function load() {
   if (state.loading) return;
   state.loading = true;
   try {
-    const res = await fetch(API_URL, { cache: 'no-store' });
+    const [res, settingsChanged] = await Promise.all([fetch(API_URL, { cache: 'no-store' }), loadSettings()]);
     if (!res.ok) throw new Error(`API answered ${res.status}`);
     const rows = await res.json();
     const times = rows.map((r) => parseTime(r.timestamp)).filter(Number.isFinite).sort((a, b) => a - b);
-    const changed = times.length !== state.times.length || times.some((t, i) => t !== state.times[i]);
+    const changed = settingsChanged || times.length !== state.times.length || times.some((t, i) => t !== state.times[i]);
     // Background refresh: leave the charts alone unless there is a new press,
     // or it's time to slide the window forward. Never redraw mid-drag.
     const stale = Date.now() - state.drawnAt >= REDRAW_MS;
@@ -254,6 +261,9 @@ async function load() {
 
 // ---------------------------------------------------------------- render
 function render() {
+  // The overview charts size themselves from their container, so only draw
+  // them while their tab is visible; switching back to the tab redraws.
+  if (state.tab !== 'overview') return;
   state.drawnAt = Date.now();
   hideTip();
   const pts = inView();
@@ -592,6 +602,206 @@ function renderHeatmap(pts) {
   host.appendChild(legend);
 }
 
+// ---------------------------------------------------------------- settings
+async function loadSettings() {
+  try {
+    const res = await fetch(SETTINGS_URL, { cache: 'no-store' });
+    if (!res.ok) return false;
+    return applyTripSeconds((await res.json()).roundTripSeconds);
+  } catch {
+    return false;      // keep the last known value; the press data still loads
+  }
+}
+
+// Returns true if the round-trip time changed.
+function applyTripSeconds(seconds) {
+  const ms = Number(seconds) * 1000;
+  if (!Number.isFinite(ms) || ms <= 0) return false;
+  const input = $('round-trip');
+  if (!settingsDirty && document.activeElement !== input) input.value = String(seconds);
+  for (const s of document.querySelectorAll('.trip-seconds')) s.textContent = String(seconds);
+  $('live-speed').textContent = speedLabel(ms);
+  if (ms === state.tripMs) return false;
+  state.tripMs = ms;
+  Object.assign(state, computeTrips(state.times));
+  return true;
+}
+
+let settingsDirty = false;
+$('round-trip').addEventListener('input', () => { settingsDirty = true; $('settings-status').textContent = ''; });
+$('settings-form').addEventListener('submit', async (evt) => {
+  evt.preventDefault();
+  const input = $('round-trip');
+  const seconds = Number(input.value);
+  const status = $('settings-status');
+  status.classList.remove('is-error');
+  if (!Number.isInteger(seconds) || seconds < 5 || seconds > 3600) {
+    status.textContent = 'Enter a whole number of seconds between 5 and 3600.';
+    status.classList.add('is-error');
+    input.focus();
+    return;
+  }
+  $('settings-save').disabled = true;
+  status.textContent = 'Saving…';
+  try {
+    const res = await fetch(SETTINGS_URL, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ roundTripSeconds: seconds }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || `API answered ${res.status}`);
+    settingsDirty = false;
+    applyTripSeconds(body.roundTripSeconds);
+    state.drawnAt = 0;                 // redraw the overview next time it is shown
+    status.textContent = `Saved. One round trip is now ${body.roundTripSeconds} s.`;
+  } catch (err) {
+    status.textContent = `Could not save: ${err.message}`;
+    status.classList.add('is-error');
+  } finally {
+    $('settings-save').disabled = false;
+  }
+});
+
+// ---------------------------------------------------------------- live track
+// The track is drawn once as SVG in metres x SCALE; the train is placed along
+// the centre line by how far into the current trip we are.
+const SCALE = 180;                      // svg units per metre
+const TRACK_PAD = { x: 40, top: 40, bottom: 70 };
+const CARS = [                          // front to back: length, gap behind, class
+  { len: 44, gap: 7, cls: 'loco' },
+  { len: 34, gap: 7, cls: 'wagon' },
+  { len: 34, gap: 0, cls: 'wagon' },
+];
+// Direction seen from above: the track path is drawn clockwise from the
+// station, so -1 runs the train anticlockwise (leaving the station to the right).
+const TRAIN_DIRECTION = -1;
+const TRAIN_LEN = CARS.reduce((a, c) => a + c.len + c.gap, 0);
+let track = null;                       // { centre, length, cars, home }
+
+// Rounded rectangle starting at the bottom centre (the station), clockwise.
+function roundedRectPath(x, y, w, h, r) {
+  const b = y + h;
+  return `M${x + w / 2},${b}H${x + r}A${r},${r} 0 0 1 ${x},${b - r}V${y + r}A${r},${r} 0 0 1 ${x + r},${y}`
+    + `H${x + w - r}A${r},${r} 0 0 1 ${x + w},${y + r}V${b - r}A${r},${r} 0 0 1 ${x + w - r},${b}Z`;
+}
+
+function buildTrack() {
+  const host = $('track');
+  host.innerHTML = '';
+  const w = TRACK.lengthM * SCALE;
+  const h = TRACK.widthM * SCALE;
+  const r = TRACK.cornerM * SCALE;
+  const x = TRACK_PAD.x;
+  const y = TRACK_PAD.top;
+  const W = w + 2 * TRACK_PAD.x;
+  const H = h + TRACK_PAD.top + TRACK_PAD.bottom;
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Track, ${TRACK.lengthM} by ${TRACK.widthM} metres, with the train's estimated position` }, host);
+
+  const g = (dx) => roundedRectPath(x - dx, y - dx, w + 2 * dx, h + 2 * dx, r + dx);
+  el('path', { class: 'ballast', d: g(0) }, svg);
+  el('path', { class: 'sleepers', d: g(0) }, svg);
+  el('path', { class: 'rail', d: g(7) }, svg);
+  el('path', { class: 'rail', d: g(-7) }, svg);
+  const centre = el('path', { d: g(0), fill: 'none', stroke: 'none' }, svg);
+
+  // station platform under the bottom straight, and the track's size
+  const pw = TRAIN_LEN + 40;
+  el('rect', { class: 'platform', x: x + w / 2 - pw / 2, y: y + h + 22, width: pw, height: 14, rx: 3 }, svg);
+  el('text', { class: 'track-label', x: x + w / 2, y: y + h + 58, 'text-anchor': 'middle' }, svg).textContent = 'Station';
+  el('text', { class: 'track-label dim', x: x + w / 2, y: y - 22, 'text-anchor': 'middle' }, svg).textContent = `${TRACK.lengthM} m`;
+  el('text', { class: 'track-label dim', x: x + w / 2, y: y + h / 2 + 4, 'text-anchor': 'middle' }, svg).textContent = `${TRACK_METRES.toFixed(1)} m of track`;
+  const side = el('text', { class: 'track-label dim', x: x + w + 24, y: y + h / 2, 'text-anchor': 'middle' }, svg);
+  side.textContent = `${TRACK.widthM} m`;
+  side.setAttribute('transform', `rotate(90 ${x + w + 24} ${y + h / 2})`);
+
+  // train: each car is drawn around (0,0) pointing right, then moved along the path
+  const cars = CARS.map((c) => {
+    const node = el('g', { class: `car ${c.cls}` }, svg);
+    el('rect', { class: 'body', x: -c.len / 2, y: -11, width: c.len, height: 22, rx: 5 }, node);
+    if (c.cls === 'loco') {
+      el('rect', { class: 'cab', x: -c.len / 2 + 3, y: -8, width: 13, height: 16, rx: 3 }, node);
+      el('circle', { class: 'lamp', cx: c.len / 2 - 4, cy: 0, r: 3 }, node);
+    } else {
+      el('line', { class: 'wagon-line', x1: -c.len / 2 + 6, x2: c.len / 2 - 6, y1: 0, y2: 0 }, node);
+    }
+    return { ...c, node };
+  });
+  const length = centre.getTotalLength();
+  // At rest the train stands centred on the platform, heading off along the path.
+  track = { centre, length, cars, home: TRAIN_LEN / 2 };
+}
+
+function placeTrain(front) {
+  const { centre, length, cars } = track;
+  const at = (s) => centre.getPointAtLength((((TRAIN_DIRECTION * s) % length) + length) % length);
+  let s = front;
+  for (const c of cars) {
+    const mid = s - c.len / 2;
+    const p = at(mid);
+    const a = at(mid + 3);
+    const b = at(mid - 3);
+    const deg = (Math.atan2(a.y - b.y, a.x - b.x) * 180) / Math.PI;
+    c.node.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${deg.toFixed(1)})`);
+    s -= c.len + c.gap;
+  }
+}
+
+function speedLabel(ms) {
+  const mps = TRACK_METRES / (ms / 1000);
+  return `${mps.toFixed(2)} m/s (${(mps * 3.6).toFixed(1)} km/h)`;
+}
+
+let liveText = '';
+function liveFrame() {
+  liveRaf = null;
+  if (state.tab !== 'live' || document.hidden) return;
+  if (!track) buildTrack();
+  const now = Date.now();
+  const lastTrip = state.trips.length ? state.trips[state.trips.length - 1] : null;
+  // a clock slightly behind the ESP32's would give a negative elapsed time
+  const p = lastTrip === null ? 1 : Math.max(0, (now - lastTrip) / state.tripMs);
+  const running = p < 1;
+  placeTrain(track.home + (running ? p : 0) * track.length);
+  $('live-progress').style.width = `${running ? p * 100 : 0}%`;
+  const text = running ? 'Running' : lastTrip === null ? 'At the station · no trips yet' : 'At the station';
+  if (text !== liveText) { $('live-state').textContent = text; liveText = text; $('track').classList.toggle('is-running', running); }
+  $('live-eta').textContent = running ? `· back in ${Math.ceil((1 - p) * state.tripMs / 1000)} s` : '';
+  const midnight = new Date(now).setHours(0, 0, 0, 0);
+  $('live-today').textContent = (state.trips.length - lowerBound(state.trips, midnight)).toLocaleString('en-GB');
+  $('live-last').textContent = lastTrip === null ? '–' : `${now - lastTrip < DAY_MS ? '' : `${fmtDate(lastTrip)} `}${fmtTime(lastTrip)}:${pad(new Date(lastTrip).getSeconds())}`;
+  liveRaf = requestAnimationFrame(liveFrame);
+}
+let liveRaf = null;
+const startLive = () => { if (liveRaf === null) liveRaf = requestAnimationFrame(liveFrame); };
+
+// ---------------------------------------------------------------- tabs
+const TABS = ['overview', 'live', 'settings'];
+function showTab(name, focus = false) {
+  if (!TABS.includes(name)) name = 'overview';
+  state.tab = name;
+  for (const t of TABS) {
+    const btn = $(`tab-${t}`);
+    const on = t === name;
+    btn.setAttribute('aria-selected', String(on));
+    btn.tabIndex = on ? 0 : -1;
+    $(`panel-${t}`).hidden = !on;
+    if (on && focus) btn.focus();
+  }
+  if (location.hash.slice(1) !== name) history.replaceState(null, '', `#${name}`);
+  if (name === 'overview' && state.view) render();
+  if (name === 'live') { startLive(); load(); }
+}
+for (const btn of document.querySelectorAll('[role="tab"]')) {
+  btn.addEventListener('click', () => showTab(btn.dataset.tab));
+  btn.addEventListener('keydown', (evt) => {
+    const i = TABS.indexOf(btn.dataset.tab);
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[evt.key];
+    if (next === undefined) return;
+    evt.preventDefault();
+    showTab(TABS[(next + TABS.length) % TABS.length], true);
+  });
+}
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+
 // ---------------------------------------------------------------- wiring
 for (const b of document.querySelectorAll('[data-range]')) b.addEventListener('click', () => applyPreset(b.dataset.range));
 for (const b of document.querySelectorAll('[data-slot]')) b.addEventListener('click', () => { state.slot = Number(b.dataset.slot); render(); });
@@ -600,7 +810,14 @@ $('zoom-out').addEventListener('click', zoomOut);
 let resizeTimer;
 window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => state.view && render(), 150); });
 
-// Auto refresh: poll while the tab is visible, and catch up as soon as it is shown again.
-load();
-setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+// Auto refresh: poll while the browser tab is visible (faster on the Live tab),
+// and catch up as soon as it is shown again.
+let lastPoll = 0;
+const poll = () => { lastPoll = Date.now(); load(); };
+$('live-speed').textContent = speedLabel(state.tripMs);
+showTab(location.hash.slice(1));
+poll();
+setInterval(() => {
+  if (!document.hidden && Date.now() - lastPoll >= (state.tab === 'live' ? LIVE_REFRESH_MS : REFRESH_MS)) poll();
+}, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); if (state.tab === 'live') startLive(); } });

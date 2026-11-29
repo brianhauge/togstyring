@@ -115,6 +115,30 @@ Response:
 }
 ```
 
+### Dashboard Settings
+
+Settings shared by everyone viewing the dashboard, stored in the `dashboard_settings` table.
+
+#### Get settings
+```bash
+GET /api/settings
+```
+
+Response (defaults apply until a value is saved):
+```json
+{ "roundTripSeconds": 44 }
+```
+
+#### Update settings
+```bash
+PUT /api/settings
+Content-Type: application/json
+
+{ "roundTripSeconds": 50 }
+```
+
+`roundTripSeconds` is how long the train takes to go once round the track: a whole number from 5 to 3600. Anything else gets `400 Bad Request` with an `error` message.
+
 ## Prerequisites
 
 - Docker

@@ -10,9 +10,17 @@ A web dashboard that shows when the start button is pressed, which is when the t
 - **Time of day:** every press in the selected period, grouped by time of day in 1 h, 30 min or 15 min slots. The busiest slot is labelled, and **Show as table** lists the numbers.
 - **Weekday × hour:** a heatmap of the selected period showing which hours on which weekdays the train runs.
 - **Summary tiles:** presses and trips in the period, busiest hour, average per day, and the last press.
-- **Trips:** running total of round trips. A press only counts as a new trip if the previous trip has had time to finish (`TRIP_MS` = 44 s in `app.js`, with 4 s tolerance); presses while the train is still out are shown but not counted.
+- **Trips:** running total of round trips. A press only counts as a new trip if the previous trip has had time to finish (the round-trip time from **Settings**, with 4 s tolerance); presses while the train is still out are shown but not counted.
 
-All charts follow the period selected in the timeline. The page refreshes itself every 5 seconds while it is open (paused while the tab is hidden), so new presses show up without reloading; the charts only redraw when there is a new press, or once a minute to keep the time window current.
+All charts follow the period selected in the timeline. The page refreshes itself every 5 seconds while it is open (paused while the browser tab is hidden), so new presses show up without reloading; the charts only redraw when there is a new press, or once a minute to keep the time window current.
+
+## Tabs
+
+The page has three tabs; the address bar remembers the open one (`#overview`, `#live`, `#settings`).
+
+- **Overview:** the charts above.
+- **Live:** the track drawn to scale (a 4 m × 2 m rectangle with rounded corners, about 11 m of track) with a small train on it, running anticlockwise (`TRAIN_DIRECTION` in `app.js`). When a press starts a trip, the train leaves the station and goes once round in the round-trip time, with a countdown and progress bar. The position is worked out from the press time, not measured, and the page polls every 2 seconds on this tab, so the train can appear a second or two after the press, already part-way round. The track size and corner radius are `TRACK` at the top of `app.js`.
+- **Settings:** the round-trip time in seconds (default 44). It is stored by the API (`GET`/`PUT /api/settings`), so a change applies to everyone viewing the dashboard.
 
 ## How it works
 
@@ -23,7 +31,7 @@ Timestamps from the API are local Danish time without an offset (that's how the 
 ```
 ESP32 --MQTT--> mqtt-bridge --POST--> api --> PostgreSQL
                                        ^
-                       dashboard --GET /api/train/detection
+                       dashboard --GET /api/train/detection, GET/PUT /api/settings
 ```
 
 ## Run

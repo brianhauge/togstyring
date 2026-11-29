@@ -14,7 +14,14 @@
     </div>
   </header>
 
+  <nav class="tabs" role="tablist" aria-label="Dashboard views">
+    <button type="button" role="tab" class="tab" id="tab-overview" aria-controls="panel-overview" data-tab="overview">Overview</button>
+    <button type="button" role="tab" class="tab" id="tab-live" aria-controls="panel-live" data-tab="live">Live</button>
+    <button type="button" role="tab" class="tab" id="tab-settings" aria-controls="panel-settings" data-tab="settings">Settings</button>
+  </nav>
+
   <main>
+  <div class="panel" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
     <section class="tiles" aria-label="Summary for the selected period">
       <div class="tile"><span class="tile-label">Presses</span><span class="tile-value" id="t-total">–</span></div>
       <div class="tile"><span class="tile-label">Trips</span><span class="tile-value" id="t-trips">–</span></div>
@@ -45,7 +52,7 @@
       <div class="card-head">
         <div>
           <h2>Trips</h2>
-          <p class="hint">Running total of round trips in the selected period. A press only starts a trip once the previous one has finished (about 44&nbsp;s); presses while the train is still running are shown as open circles and not counted.</p>
+          <p class="hint">Running total of round trips in the selected period. A press only starts a trip once the previous one has finished (about <span class="trip-seconds">44</span>&nbsp;s); presses while the train is still running are shown as open circles and not counted.</p>
           <p class="range" id="trips-summary"></p>
         </div>
       </div>
@@ -80,6 +87,45 @@
       </div>
       <div class="chart" id="heatmap"></div>
     </section>
+  </div>
+
+  <div class="panel" id="panel-live" role="tabpanel" aria-labelledby="tab-live" hidden>
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>Live</h2>
+          <p class="hint">The train's position is worked out from the last press and the round-trip time (<span class="trip-seconds">44</span>&nbsp;s), so it is an estimate, not a sensor reading.</p>
+        </div>
+      </div>
+      <p class="live-status"><strong id="live-state" role="status">Waiting for data…</strong> <span id="live-eta"></span></p>
+      <div class="progress" aria-hidden="true"><div class="progress-bar" id="live-progress"></div></div>
+      <div class="chart track" id="track"></div>
+      <dl class="live-facts">
+        <div><dt>Trips today</dt><dd id="live-today">–</dd></div>
+        <div><dt>Last trip started</dt><dd id="live-last">–</dd></div>
+        <div><dt>Average speed</dt><dd id="live-speed">–</dd></div>
+      </dl>
+    </section>
+  </div>
+
+  <div class="panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+    <section class="card settings">
+      <h2>Settings</h2>
+      <p class="hint">Settings are stored on the server and apply to everyone viewing the dashboard.</p>
+      <form id="settings-form" novalidate>
+        <label for="round-trip">Round-trip time</label>
+        <div class="field">
+          <input type="number" id="round-trip" name="roundTripSeconds" min="5" max="3600" step="1" required inputmode="numeric" aria-describedby="round-trip-help">
+          <span>seconds</span>
+        </div>
+        <p class="hint" id="round-trip-help">How long the train takes to go once round the track. Used to count trips (presses while the train is still out are not counted) and to move the train in the Live view. Whole seconds, 5–3600.</p>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" id="settings-save">Save</button>
+          <span class="form-status" id="settings-status" role="status"></span>
+        </div>
+      </form>
+    </section>
+  </div>
   </main>
 
   <div class="tooltip" id="tooltip" role="status" hidden></div>
