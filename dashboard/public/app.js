@@ -313,7 +313,8 @@ function renderTimeline() {
   const { start, end } = state.view;
   const span = end - start;
   const unit = pickUnit(span, Math.min(MAX_BUCKETS, Math.floor(iw / 4)));
-  $('bucket-label').textContent = `Each bar covers ${unitName(unit)}.`;
+  const bucketLabelEl = $('bucket-label');
+  if (bucketLabelEl) bucketLabelEl.textContent = `Each bar covers ${unitName(unit)}.`;
 
   // buckets
   const buckets = [];
