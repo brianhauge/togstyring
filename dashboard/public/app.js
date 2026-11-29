@@ -667,18 +667,24 @@ $('settings-form').addEventListener('submit', async (evt) => {
 // the centre line by how far into the current trip we are.
 const SCALE = 180;                      // svg units per metre
 const TRACK_PAD = { x: 40, top: 40, bottom: 70 };
-const CARS = [                          // front to back: length, gap behind, class
-  { len: 44, gap: 7, cls: 'loco' },
-  { len: 34, gap: 7, cls: 'wagon' },
-  { len: 34, gap: 0, cls: 'wagon' },
+// The LGB passenger starter set (L70307), to the same scale as the track:
+// steam tank loco, a red and a blue coach, 85 cm in all, about 11 cm wide.
+const CARS = [                          // front to back: length, gap behind, kind
+  { len: 0.25 * SCALE, gap: 2, kind: 'loco' },
+  { len: 0.29 * SCALE, gap: 2, kind: 'coach red' },
+  { len: 0.29 * SCALE, gap: 0, kind: 'coach blue' },
 ];
+const CAR_W = 0.11 * SCALE;
+const SMOKE_EVERY_MS = 280;
+const SMOKE_LIFE_MS = 1600;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 // Direction seen from above: the track path is drawn clockwise from the
-// station, so -1 runs the train anticlockwise (leaving the station to the right).
+// Remise (engine shed), so -1 runs the train anticlockwise (leaving the Remise to the right).
 const TRAIN_DIRECTION = -1;
 const TRAIN_LEN = CARS.reduce((a, c) => a + c.len + c.gap, 0);
-let track = null;                       // { centre, length, cars, home }
+let track = null;                       // { centre, length, cars, home, smoke }
 
-// Rounded rectangle starting at the bottom centre (the station), clockwise.
+// Rounded rectangle starting at the bottom centre (the Remise), clockwise.
 function roundedRectPath(x, y, w, h, r) {
   const b = y + h;
   return `M${x + w / 2},${b}H${x + r}A${r},${r} 0 0 1 ${x},${b - r}V${y + r}A${r},${r} 0 0 1 ${x + r},${y}`
@@ -704,35 +710,68 @@ function buildTrack() {
   el('path', { class: 'rail', d: g(-7) }, svg);
   const centre = el('path', { d: g(0), fill: 'none', stroke: 'none' }, svg);
 
-  // station platform under the bottom straight, and the track's size
-  const pw = TRAIN_LEN + 40;
-  el('rect', { class: 'platform', x: x + w / 2 - pw / 2, y: y + h + 22, width: pw, height: 14, rx: 3 }, svg);
-  el('text', { class: 'track-label', x: x + w / 2, y: y + h + 58, 'text-anchor': 'middle' }, svg).textContent = 'Station';
+  // the track's size
   el('text', { class: 'track-label dim', x: x + w / 2, y: y - 22, 'text-anchor': 'middle' }, svg).textContent = cm(TRACK.lengthM);
   el('text', { class: 'track-label dim', x: x + w / 2, y: y + h / 2 + 4, 'text-anchor': 'middle' }, svg).textContent = `${TRACK_METRES.toFixed(1)} m of track`;
   const side = el('text', { class: 'track-label dim', x: x + w + 24, y: y + h / 2, 'text-anchor': 'middle' }, svg);
   side.textContent = cm(TRACK.widthM);
   side.setAttribute('transform', `rotate(90 ${x + w + 24} ${y + h / 2})`);
 
-  // train: each car is drawn around (0,0) pointing right, then moved along the path
+  // train: each car is drawn around (0,0) pointing right (+x = front), seen
+  // from above, then moved along the path
+  const hw = CAR_W / 2;
   const cars = CARS.map((c) => {
-    const node = el('g', { class: `car ${c.cls}` }, svg);
-    el('rect', { class: 'body', x: -c.len / 2, y: -11, width: c.len, height: 22, rx: 5 }, node);
-    if (c.cls === 'loco') {
-      el('rect', { class: 'cab', x: -c.len / 2 + 3, y: -8, width: 13, height: 16, rx: 3 }, node);
-      el('circle', { class: 'lamp', cx: c.len / 2 - 4, cy: 0, r: 3 }, node);
+    const node = el('g', { class: `car ${c.kind}` }, svg);
+    const L = c.len / 2;
+    const rect = (cls, x0, x1, y0, y1, rx = 2) => el('rect', { class: cls, x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx }, node);
+    if (c.kind === 'loco') {
+      rect('chassis', -L + 1, L - 1, -hw + 1, hw - 1);
+      rect('buffer-beam', L - 2.5, L, -hw - 0.5, hw + 0.5, 1);
+      rect('buffer-beam', -L, -L + 2.5, -hw - 0.5, hw + 0.5, 1);
+      rect('boiler', -L * 0.3, L - 4, -6.5, 6.5, 6.5);
+      el('circle', { class: 'dome', cx: L * 0.15, cy: 0, r: 3.2 }, node);
+      el('circle', { class: 'chimney', cx: L - 10, cy: 0, r: 4.6 }, node);
+      rect('cab', -L + 2, -L * 0.3 + 1, -hw, hw);
+      rect('cab-roof', -L + 3, -L * 0.3, -hw + 1.5, hw - 1.5, 2.5);
+      el('circle', { class: 'lamp', cx: L - 1.2, cy: 0, r: 2.2 }, node);
     } else {
-      el('line', { class: 'wagon-line', x1: -c.len / 2 + 6, x2: c.len / 2 - 6, y1: 0, y2: 0 }, node);
+      rect('coach-body', -L, L, -hw, hw);
+      rect('coach-end', -L, -L + 5, -hw + 1, hw - 1, 1);
+      rect('coach-end', L - 5, L, -hw + 1, hw - 1, 1);
+      rect('coach-roof', -L + 6, L - 6, -hw + 1.5, hw - 1.5, 3);
+      rect('coach-clerestory', -L + 10, L - 10, -2.5, 2.5, 1.5);
     }
     return { ...c, node };
   });
+
+  // The Remise (engine shed) over the bottom straight, seen from above: a
+  // pitched roof with the ridge along the track. It is drawn over the train,
+  // slightly see-through, so the parked train shows faintly underneath.
+  const rl = TRAIN_LEN + 90;
+  const rw = 60;
+  const rx0 = x + w / 2 - rl / 2;
+  const ry0 = y + h - rw / 2;
+  const roof = el('g', { class: 'remise' }, svg);
+  el('rect', { class: 'roof-a', x: rx0, y: ry0, width: rl, height: rw / 2 }, roof);
+  el('rect', { class: 'roof-b', x: rx0, y: ry0 + rw / 2, width: rl, height: rw / 2 }, roof);
+  for (let sx = rx0 + 12; sx < rx0 + rl - 6; sx += 12) {
+    el('line', { class: 'roof-seam', x1: sx, x2: sx, y1: ry0 + 3, y2: ry0 + rw - 3 }, roof);
+  }
+  el('line', { class: 'roof-ridge', x1: rx0, x2: rx0 + rl, y1: ry0 + rw / 2, y2: ry0 + rw / 2 }, roof);
+  el('rect', { class: 'roof-edge', x: rx0, y: ry0, width: rl, height: rw, rx: 2 }, roof);
+  el('text', { class: 'track-label', x: x + w / 2, y: ry0 + rw + 24, 'text-anchor': 'middle' }, svg).textContent = 'Remise';
+  // smoke from the loco's chimney drifts above everything, roof included
+  const smoke = el('g', { class: 'smoke' }, svg);
+
   const length = centre.getTotalLength();
-  // At rest the train stands centred on the platform, heading off along the path.
-  track = { centre, length, cars, home: TRAIN_LEN / 2 };
+  // At rest the train stands centred in the Remise, heading off along the path.
+  track = { centre, length, cars, home: TRAIN_LEN / 2, smoke, puffs: [], lastPuff: 0 };
 }
 
+// Places every car and returns where the loco's chimney is.
 function placeTrain(front) {
   const { centre, length, cars } = track;
+  let chimney = null;
   const at = (s) => centre.getPointAtLength((((TRAIN_DIRECTION * s) % length) + length) % length);
   let s = front;
   for (const c of cars) {
@@ -742,8 +781,32 @@ function placeTrain(front) {
     const b = at(mid - 3);
     const deg = (Math.atan2(a.y - b.y, a.x - b.x) * 180) / Math.PI;
     c.node.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${deg.toFixed(1)})`);
+    if (c.kind === 'loco') {
+      const off = c.len / 2 - 10;      // chimney sits this far ahead of the loco's centre
+      const rad = (deg * Math.PI) / 180;
+      chimney = { x: p.x + off * Math.cos(rad), y: p.y + off * Math.sin(rad) };
+    }
     s -= c.len + c.gap;
   }
+  return chimney;
+}
+
+// Puffs are left where they were made, so they trail behind the moving train.
+function drawSmoke(now, running, chimney) {
+  const t = track;
+  if (running && chimney && !reducedMotion.matches && now - t.lastPuff >= SMOKE_EVERY_MS) {
+    t.lastPuff = now;
+    t.puffs.push({ x: chimney.x, y: chimney.y, born: now, node: el('circle', { class: 'puff' }, t.smoke) });
+  }
+  t.puffs = t.puffs.filter((puff) => {
+    const age = (now - puff.born) / SMOKE_LIFE_MS;
+    if (age >= 1) { puff.node.remove(); return false; }
+    puff.node.setAttribute('cx', puff.x.toFixed(1));
+    puff.node.setAttribute('cy', (puff.y - age * 6).toFixed(1));
+    puff.node.setAttribute('r', (3 + age * 9).toFixed(1));
+    puff.node.setAttribute('opacity', (0.55 * (1 - age)).toFixed(2));
+    return true;
+  });
 }
 
 function speedLabel(ms) {
@@ -761,9 +824,9 @@ function liveFrame() {
   // a clock slightly behind the ESP32's would give a negative elapsed time
   const p = lastTrip === null ? 1 : Math.max(0, (now - lastTrip) / state.tripMs);
   const running = p < 1;
-  placeTrain(track.home + (running ? p : 0) * track.length);
+  drawSmoke(now, running, placeTrain(track.home + (running ? p : 0) * track.length));
   $('live-progress').style.width = `${running ? p * 100 : 0}%`;
-  const text = running ? 'Running' : lastTrip === null ? 'At the station · no trips yet' : 'At the station';
+  const text = running ? 'Running' : lastTrip === null ? 'In the Remise · no trips yet' : 'In the Remise';
   if (text !== liveText) { $('live-state').textContent = text; liveText = text; $('track').classList.toggle('is-running', running); }
   $('live-eta').textContent = running ? `· back in ${Math.ceil((1 - p) * state.tripMs / 1000)} s` : '';
   const midnight = new Date(now).setHours(0, 0, 0, 0);

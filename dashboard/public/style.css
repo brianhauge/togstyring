@@ -16,8 +16,11 @@
   --ballast: #e9e6df;
   --sleeper: #b8a487;
   --rail: #6b6f76;
-  --platform: #d9d5cc;
-  --wagon: #9dc8f7;
+  --roof-a: #6b7480;
+  --roof-b: #565e69;
+  --roof-line: #3d434b;
+  --smoke: #8d9399;
+  --car-edge: rgba(0, 0, 0, 0.35);
   --lamp: #f5b700;
   /* sequential blue, few -> many */
   --seq-1: #cce3fd;
@@ -45,8 +48,11 @@
     --ballast: #262522;
     --sleeper: #5c4f3e;
     --rail: #a3a9b1;
-    --platform: #36352f;
-    --wagon: #1757ac;
+    --roof-a: #5f6873;
+    --roof-b: #4c545e;
+    --roof-line: #8c95a1;
+    --smoke: #d5d8dc;
+    --car-edge: rgba(255, 255, 255, 0.35);
     --lamp: #ffd34d;
     /* on dark, more = brighter */
     --seq-1: #0e3d7e;
@@ -74,8 +80,11 @@
   --ballast: #262522;
   --sleeper: #5c4f3e;
   --rail: #a3a9b1;
-  --platform: #36352f;
-  --wagon: #1757ac;
+  --roof-a: #5f6873;
+  --roof-b: #4c545e;
+  --roof-line: #8c95a1;
+  --smoke: #d5d8dc;
+  --car-edge: rgba(255, 255, 255, 0.35);
   --lamp: #ffd34d;
   --seq-1: #0e3d7e;
   --seq-2: #1757ac;
@@ -109,11 +118,12 @@ main { max-width: 1200px; margin: 0 auto; padding: 16px 16px 32px; }
 
 .tabs {
   max-width: 1200px; margin: 0 auto; padding: 0 16px;
-  display: flex; gap: 4px; border-bottom: 1px solid var(--border); overflow-x: auto;
+  display: flex; gap: 4px; overflow-x: auto; overflow-y: hidden;
+  box-shadow: inset 0 -1px 0 var(--border);   /* divider line; the active tab's underline paints over it */
 }
 .tab {
   font: inherit; font-size: 14px; color: var(--text-secondary); background: none; cursor: pointer;
-  border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 10px 12px; min-height: 42px;
+  border: 0; border-bottom: 2px solid transparent; padding: 10px 12px; min-height: 42px;
 }
 .tab:hover { color: var(--text-primary); }
 .tab[aria-selected="true"] { color: var(--text-primary); border-bottom-color: var(--series-1); font-weight: 600; }
@@ -182,16 +192,32 @@ main { max-width: 1200px; margin: 0 auto; padding: 16px 16px 32px; }
 .ballast { fill: none; stroke: var(--ballast); stroke-width: 36; }
 .sleepers { fill: none; stroke: var(--sleeper); stroke-width: 26; stroke-dasharray: 5 9; }
 .rail { fill: none; stroke: var(--rail); stroke-width: 3; }
-.platform { fill: var(--platform); }
+.remise { opacity: 0.9; }
+.roof-a { fill: var(--roof-a); }
+.roof-b { fill: var(--roof-b); }
+.roof-seam { stroke: var(--roof-line); stroke-width: 1; opacity: 0.45; }
+.roof-ridge { stroke: var(--roof-line); stroke-width: 3; }
+.roof-edge { fill: none; stroke: var(--roof-line); stroke-width: 2; }
 .track-label { fill: var(--text-secondary); font-size: 20px; }
 .track-label.dim { font-size: 18px; opacity: 0.8; }
-.car .body { stroke: var(--surface-1); stroke-width: 2; }
-.loco .body { fill: var(--series-1); }
-.loco .cab { fill: var(--series-1-hover); }
-.lamp { fill: var(--surface-2); }
+/* the train, seen from above: LGB starter set livery, the same in both themes */
+.car rect, .car circle { stroke: var(--car-edge); stroke-width: 0.8; }
+.chassis { fill: #1f1f1f; }
+.buffer-beam { fill: #c62a2a; }
+.boiler { fill: #2b2b2b; }
+.dome { fill: #3a3a3a; }
+.chimney { fill: #111111; }
+.cab { fill: #2f8a3e; }
+.cab-roof { fill: #262626; }
+.lamp { fill: #d9d9d9; }
 .track.is-running .lamp { fill: var(--lamp); }
-.wagon .body { fill: var(--wagon); }
-.wagon-line { stroke: var(--series-1); stroke-width: 2; opacity: 0.5; }
+.coach.red .coach-body { fill: #c0272d; }
+.coach.blue .coach-body { fill: #2f6fb8; }
+.coach-end { fill: #efe2bd; }
+.coach-roof { fill: #8b9097; }
+.coach-clerestory { fill: #a6abb1; }
+.smoke { pointer-events: none; }
+.puff { fill: var(--smoke); }
 .live-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 16px 0 0; }
 .live-facts dt { color: var(--text-secondary); font-size: 12px; }
 .live-facts dd { margin: 2px 0 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
