@@ -17,8 +17,9 @@ const LIVE_REFRESH_MS = 2_000;     // poll faster while the Live tab is open
 // timestamps rounded to whole seconds.
 const DEFAULT_TRIP_MS = 44_000;
 const TRIP_TOLERANCE_MS = 4_000;
-// The layout: a 4 m x 2 m rectangle with rounded corners (corner radius is a guess).
-const TRACK = { lengthM: 4, widthM: 2, cornerM: 0.5 };
+// The layout: a 510 cm x 240 cm rectangle with 50 cm corner radius (measured).
+const TRACK = { lengthM: 5.1, widthM: 2.4, cornerM: 0.5 };
+const cm = (m) => `${Math.round(m * 100)} cm`;
 const TRACK_METRES = 2 * (TRACK.lengthM + TRACK.widthM) - 8 * TRACK.cornerM + 2 * Math.PI * TRACK.cornerM;
 const MIN_SPAN = 30 * 60_000;          // can't zoom in closer than 30 minutes
 const MAX_BUCKETS = 120;               // timeline bar count target
@@ -694,7 +695,7 @@ function buildTrack() {
   const y = TRACK_PAD.top;
   const W = w + 2 * TRACK_PAD.x;
   const H = h + TRACK_PAD.top + TRACK_PAD.bottom;
-  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Track, ${TRACK.lengthM} by ${TRACK.widthM} metres, with the train's estimated position` }, host);
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Track, ${cm(TRACK.lengthM)} by ${cm(TRACK.widthM)}, with the train's estimated position` }, host);
 
   const g = (dx) => roundedRectPath(x - dx, y - dx, w + 2 * dx, h + 2 * dx, r + dx);
   el('path', { class: 'ballast', d: g(0) }, svg);
@@ -707,10 +708,10 @@ function buildTrack() {
   const pw = TRAIN_LEN + 40;
   el('rect', { class: 'platform', x: x + w / 2 - pw / 2, y: y + h + 22, width: pw, height: 14, rx: 3 }, svg);
   el('text', { class: 'track-label', x: x + w / 2, y: y + h + 58, 'text-anchor': 'middle' }, svg).textContent = 'Station';
-  el('text', { class: 'track-label dim', x: x + w / 2, y: y - 22, 'text-anchor': 'middle' }, svg).textContent = `${TRACK.lengthM} m`;
+  el('text', { class: 'track-label dim', x: x + w / 2, y: y - 22, 'text-anchor': 'middle' }, svg).textContent = cm(TRACK.lengthM);
   el('text', { class: 'track-label dim', x: x + w / 2, y: y + h / 2 + 4, 'text-anchor': 'middle' }, svg).textContent = `${TRACK_METRES.toFixed(1)} m of track`;
   const side = el('text', { class: 'track-label dim', x: x + w + 24, y: y + h / 2, 'text-anchor': 'middle' }, svg);
-  side.textContent = `${TRACK.widthM} m`;
+  side.textContent = cm(TRACK.widthM);
   side.setAttribute('transform', `rotate(90 ${x + w + 24} ${y + h / 2})`);
 
   // train: each car is drawn around (0,0) pointing right, then moved along the path

@@ -19,7 +19,7 @@ All charts follow the period selected in the timeline. The page refreshes itself
 The page has three tabs; the address bar remembers the open one (`#overview`, `#live`, `#settings`).
 
 - **Overview:** the charts above.
-- **Live:** the track drawn to scale (a 4 m × 2 m rectangle with rounded corners, about 11 m of track) with a small train on it, running anticlockwise (`TRAIN_DIRECTION` in `app.js`). When a press starts a trip, the train leaves the station and goes once round in the round-trip time, with a countdown and progress bar. The position is worked out from the press time, not measured, and the page polls every 2 seconds on this tab, so the train can appear a second or two after the press, already part-way round. The track size and corner radius are `TRACK` at the top of `app.js`.
+- **Live:** the track drawn to scale (a 510 cm × 240 cm rectangle with 50 cm corner radius, about 14.1 m of track) with a small train on it, running anticlockwise (`TRAIN_DIRECTION` in `app.js`). When a press starts a trip, the train leaves the station and goes once round in the round-trip time, with a countdown and progress bar. The position is worked out from the press time, not measured, and the page polls every 2 seconds on this tab, so the train can appear a second or two after the press, already part-way round. The track size and corner radius are `TRACK` at the top of `app.js`; the average speed shown is the track length divided by the round-trip time.
 - **Settings:** the round-trip time in seconds (default 44). It is stored by the API (`GET`/`PUT /api/settings`), so a change applies to everyone viewing the dashboard.
 
 ## How it works
