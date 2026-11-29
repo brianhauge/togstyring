@@ -1,10 +1,12 @@
 package com.datetime.api;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -14,15 +16,25 @@ public class TrainDetectionController {
     
     @Autowired
     private TrainDetectionRepository repository;
+
+    // The ESP32 sends local (Danish) time, while the container runs in UTC,
+    // so the server-side fallback must use the same zone as the device.
+    @Value("${train.timezone:Europe/Copenhagen}")
+    private String timezone;
     
     // ESP32 format POST endpoint
     @PostMapping("/detection")
     public ResponseEntity<Esp32Response> postDetection(@RequestBody Esp32Request request) {
+        // The ESP32 leaves out the timestamp until NTP has synced; use the time
+        // the request arrives instead so the press is not lost.
+        LocalDateTime timestamp = request.getTimestamp() != null
+            ? request.getTimestamp()
+            : LocalDateTime.now(ZoneId.of(timezone));
         TrainDetection detection = new TrainDetection(
             request.getState(),
             request.getRounds(),
             request.getRelay(),
-            request.getTimestamp()
+            timestamp
         );
         TrainDetection saved = repository.save(detection);
         
