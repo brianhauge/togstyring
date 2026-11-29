@@ -6,7 +6,8 @@
 // so they are parsed as local time in the browser.
 
 const API_URL = 'api/train/detection';
-const REFRESH_MS = 60_000;
+const REFRESH_MS = 5_000;          // poll the API this often while the page is visible
+const REDRAW_MS = 60_000;          // redraw at least this often so presets follow "now"
 const MIN_SPAN = 30 * 60_000;          // can't zoom in closer than 30 minutes
 const MAX_BUCKETS = 120;               // timeline bar count target
 const DAY_MS = 86_400_000;
@@ -144,6 +145,9 @@ const state = {
   dataEnd: 0,
   slot: 60,             // time-of-day resolution in minutes
   range: '7',           // active preset, or null after a manual zoom
+  dragging: false,      // true while the user drags a zoom selection
+  loading: false,
+  drawnAt: 0,           // when the charts were last drawn
 };
 
 function parseTime(s) {
@@ -193,12 +197,22 @@ function zoomOut() {
 
 // ---------------------------------------------------------------- data
 async function load() {
-  $('status').textContent = 'Loading button presses…';
+  if (state.loading) return;
+  state.loading = true;
   try {
     const res = await fetch(API_URL, { cache: 'no-store' });
     if (!res.ok) throw new Error(`API answered ${res.status}`);
     const rows = await res.json();
     const times = rows.map((r) => parseTime(r.timestamp)).filter(Number.isFinite).sort((a, b) => a - b);
+    const changed = times.length !== state.times.length || times.some((t, i) => t !== state.times[i]);
+    // Background refresh: leave the charts alone unless there is a new press,
+    // or it's time to slide the window forward. Never redraw mid-drag.
+    const stale = Date.now() - state.drawnAt >= REDRAW_MS;
+    if (state.view && (state.dragging || (!changed && !stale))) {
+      $('status').textContent = `${plural(times.length, 'press')} in total · updated ${fmtTime(Date.now())}`;
+      return;
+    }
+    if (changed) hideTip();
     state.times = times;
     state.last = times.length ? times[times.length - 1] : null;
     state.dataStart = times.length ? floorTo(times[0], { u: 'day', n: 1 }) : Date.now() - DAY_MS;
@@ -208,13 +222,16 @@ async function load() {
     else if (state.range) applyPreset(state.range);    // presets follow "now"
     else render();
   } catch (err) {
-    $('status').textContent = `Could not load data: ${err.message}`;
+    $('status').textContent = `Could not load data: ${err.message} · retrying`;
     if (!state.view) { state.view = { start: Date.now() - 7 * DAY_MS, end: Date.now() }; render(); }
+  } finally {
+    state.loading = false;
   }
 }
 
 // ---------------------------------------------------------------- render
 function render() {
+  state.drawnAt = Date.now();
   hideTip();
   const pts = inView();
   renderTiles(pts);
@@ -336,6 +353,7 @@ function renderTimeline() {
 
   overlay.addEventListener('pointerdown', (evt) => {
     drag = { x0: toLocalX(evt), moved: false };
+    state.dragging = true;
     overlay.setPointerCapture(evt.pointerId);
   });
   overlay.addEventListener('pointermove', (evt) => {
@@ -365,6 +383,7 @@ function renderTimeline() {
     const t = (p) => start + ((p - m.left) / iw) * span;
     const d = drag;
     drag = null;
+    state.dragging = false;
     if (d.moved) {
       setView(t(Math.min(px, d.x0)), t(Math.max(px, d.x0)));
     } else {
@@ -372,7 +391,7 @@ function renderTimeline() {
       if (b && b.count > 0 && b.end - b.start > MIN_SPAN) setView(b.start, b.end);
     }
   });
-  overlay.addEventListener('pointercancel', () => { drag = null; brush.setAttribute('visibility', 'hidden'); });
+  overlay.addEventListener('pointercancel', () => { drag = null; state.dragging = false; brush.setAttribute('visibility', 'hidden'); });
 
   $('zoom-out').disabled = state.view.start <= Math.min(state.dataStart, Date.now() - DAY_MS) + 1 && state.view.end >= Date.now() - 1;
 }
@@ -485,10 +504,11 @@ function renderHeatmap(pts) {
 for (const b of document.querySelectorAll('[data-range]')) b.addEventListener('click', () => applyPreset(b.dataset.range));
 for (const b of document.querySelectorAll('[data-slot]')) b.addEventListener('click', () => { state.slot = Number(b.dataset.slot); render(); });
 $('zoom-out').addEventListener('click', zoomOut);
-$('refresh').addEventListener('click', load);
 
 let resizeTimer;
 window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => state.view && render(), 150); });
 
+// Auto refresh: poll while the tab is visible, and catch up as soon as it is shown again.
 load();
-setInterval(load, REFRESH_MS);
+setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });

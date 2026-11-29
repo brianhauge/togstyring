@@ -11,7 +11,7 @@ A web dashboard that shows when the start button is pressed, which is when the t
 - **Weekday × hour:** a heatmap of the selected period showing which hours on which weekdays the train runs.
 - **Summary tiles:** presses in the period, busiest hour, average per day, and the last press.
 
-All charts follow the period selected in the timeline. The page reloads its data every minute.
+All charts follow the period selected in the timeline. The page refreshes itself every 5 seconds while it is open (paused while the tab is hidden), so new presses show up without reloading; the charts only redraw when there is a new press, or once a minute to keep the time window current.
 
 ## How it works
 
