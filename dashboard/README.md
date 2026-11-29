@@ -9,7 +9,8 @@ A web dashboard that shows when the start button is pressed, which is when the t
   - **Zoom out** doubles the period. The presets show the last 24 h, 7 days, 30 days, or all data.
 - **Time of day:** every press in the selected period, grouped by time of day in 1 h, 30 min or 15 min slots. The busiest slot is labelled, and **Show as table** lists the numbers.
 - **Weekday × hour:** a heatmap of the selected period showing which hours on which weekdays the train runs.
-- **Summary tiles:** presses in the period, busiest hour, average per day, and the last press.
+- **Summary tiles:** presses and trips in the period, busiest hour, average per day, and the last press.
+- **Trips:** running total of round trips. A press only counts as a new trip if the previous trip has had time to finish (`TRIP_MS` = 44 s in `app.js`, with 4 s tolerance); presses while the train is still out are shown but not counted.
 
 All charts follow the period selected in the timeline. The page refreshes itself every 5 seconds while it is open (paused while the tab is hidden), so new presses show up without reloading; the charts only redraw when there is a new press, or once a minute to keep the time window current.
 

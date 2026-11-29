@@ -83,7 +83,7 @@ h2 { font-size: 16px; margin: 0; }
 
 main { max-width: 1200px; margin: 0 auto; padding: 8px 16px 32px; display: grid; gap: 16px; }
 
-.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
 .tile {
   background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px;
   padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0;
@@ -116,6 +116,10 @@ main { max-width: 1200px; margin: 0 auto; padding: 8px 16px 32px; display: grid;
 .bar.is-hover { fill: var(--series-1-hover); }
 .hit { fill: transparent; }
 .brush { fill: var(--brush); stroke: var(--series-1); stroke-width: 1; }
+.step { fill: none; stroke: var(--series-1); stroke-width: 2; stroke-linejoin: round; }
+.trip-dot { fill: var(--series-1); stroke: var(--surface-1); stroke-width: 1.5; }
+.ignored-dot { fill: var(--surface-1); stroke: var(--text-secondary); stroke-width: 1.5; }
+.trip-dot.is-hover, .ignored-dot.is-hover { stroke: var(--text-primary); stroke-width: 2; }
 .peak-label { fill: var(--text-primary); font-size: 11px; font-weight: 600; }
 .empty { fill: var(--text-secondary); font-size: 13px; }
 

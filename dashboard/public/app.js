@@ -8,6 +8,13 @@
 const API_URL = 'api/train/detection';
 const REFRESH_MS = 5_000;          // poll the API this often while the page is visible
 const REDRAW_MS = 60_000;          // redraw at least this often so presets follow "now"
+// Trips: the train needs about TRIP_MS for one round trip (measured 29 Nov 2026:
+// two presses 44 s apart, the second right as the first trip ended). A press
+// only starts a new trip if the previous trip has had time to finish; presses
+// while the train is still out are not counted. The tolerance absorbs small
+// speed differences and timestamps rounded to whole seconds.
+const TRIP_MS = 44_000;
+const TRIP_TOLERANCE_MS = 4_000;
 const MIN_SPAN = 30 * 60_000;          // can't zoom in closer than 30 minutes
 const MAX_BUCKETS = 120;               // timeline bar count target
 const DAY_MS = 86_400_000;
@@ -145,6 +152,8 @@ const state = {
   dataEnd: 0,
   slot: 60,             // time-of-day resolution in minutes
   range: '7',           // active preset, or null after a manual zoom
+  trips: [],            // press times that started a trip
+  ignored: [],          // press times while the train was already running
   dragging: false,      // true while the user drags a zoom selection
   loading: false,
   drawnAt: 0,           // when the charts were last drawn
@@ -156,6 +165,19 @@ function parseTime(s) {
   if (!m) return NaN;
   return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)).getTime();
 }
+
+// Split presses into trip starts and presses while the train was still running.
+function computeTrips(times) {
+  const trips = [];
+  const ignored = [];
+  let lastStart = -Infinity;
+  for (const t of times) {
+    if (t - lastStart >= TRIP_MS - TRIP_TOLERANCE_MS) { trips.push(t); lastStart = t; }
+    else ignored.push(t);
+  }
+  return { trips, ignored };
+}
+const between = (arr, a, b) => arr.slice(lowerBound(arr, a), lowerBound(arr, b));
 
 // binary search: first index with times[i] >= t
 function lowerBound(arr, t) {
@@ -214,6 +236,7 @@ async function load() {
     }
     if (changed) hideTip();
     state.times = times;
+    Object.assign(state, computeTrips(times));
     state.last = times.length ? times[times.length - 1] : null;
     state.dataStart = times.length ? floorTo(times[0], { u: 'day', n: 1 }) : Date.now() - DAY_MS;
     state.dataEnd = Date.now();
@@ -236,6 +259,7 @@ function render() {
   const pts = inView();
   renderTiles(pts);
   renderTimeline();
+  renderTrips();
   renderHours(pts);
   renderHeatmap(pts);
   for (const b of document.querySelectorAll('[data-range]')) b.setAttribute('aria-pressed', String(b.dataset.range === state.range));
@@ -255,6 +279,7 @@ function hourCounts(pts, slot) {
 
 function renderTiles(pts) {
   $('t-total').textContent = pts.length.toLocaleString('en-GB');
+  $('t-trips').textContent = between(state.trips, state.view.start, state.view.end).length.toLocaleString('en-GB');
   const byHour = hourCounts(pts, 60);
   const max = Math.max(...byHour);
   $('t-peak').textContent = max ? `${slotLabel(byHour.indexOf(max) * 60, 60)}` : '–';
@@ -452,6 +477,73 @@ function renderHours(pts) {
   // table view
   const rows = counts.map((c, i) => `<tr><td>${slotLabel(i * slot, slot)}</td><td>${c}</td></tr>`).join('');
   $('hours-table').innerHTML = `<table><thead><tr><th>Time</th><th>Presses</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+// --- trips (running total) ------------------------------------------------
+function renderTrips() {
+  const host = $('trips');
+  host.innerHTML = '';
+  const { start, end } = state.view;
+  const span = end - start;
+  const trips = between(state.trips, start, end);
+  const ignored = between(state.ignored, start, end);
+  const n = trips.length;
+  $('trips-summary').textContent = `${n.toLocaleString('en-GB')} trip${n === 1 ? '' : 's'} in this period`
+    + (ignored.length ? ` · ${plural(ignored.length, 'press')} while the train was already running` : '');
+
+  const W = Math.max(320, host.clientWidth);
+  const H = W < 600 ? 200 : 240;
+  const m = { top: 12, right: 8, bottom: 28, left: 36 };
+  const iw = W - m.left - m.right;
+  const ih = H - m.top - m.bottom;
+  const x = (t) => m.left + ((t - start) / span) * iw;
+  const ys = yScale(n);
+  const y = (v) => m.top + ih - (v / ys.max) * ih;
+
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Running total of train trips: ${n} in this period` }, host);
+  const grid = el('g', { class: 'grid' }, svg);
+  const axis = el('g', { class: 'axis' }, svg);
+  for (const v of ys.ticks) {
+    if (v > 0) el('line', { x1: m.left, x2: W - m.right, y1: y(v), y2: y(v) }, grid);
+    el('text', { x: m.left - 8, y: y(v) + 4, 'text-anchor': 'end' }, axis).textContent = v;
+  }
+  const tickUnit = pickUnit(span, Math.max(4, Math.floor(iw / 45)));
+  for (let t = addUnit(floorTo(start, tickUnit), tickUnit, start === floorTo(start, tickUnit) ? 0 : 1); t <= end; t = addUnit(t, tickUnit)) {
+    const tx = x(t);
+    if (tx < m.left + 12 || tx > W - m.right - 12) continue;
+    el('line', { x1: tx, x2: tx, y1: m.top + ih, y2: m.top + ih + 4, class: 'baseline' }, axis);
+    el('text', { x: tx, y: H - 8, 'text-anchor': 'middle' }, axis).textContent = tickLabel(t, tickUnit, span);
+  }
+
+  // step line: +1 at every trip start, drawn up to now (or the end of the view)
+  const stop = Math.min(end, Math.max(Date.now(), trips[n - 1] || start));
+  let d = `M${x(start)},${y(0)}`;
+  trips.forEach((t, i) => { d += `H${x(t)}V${y(i + 1)}`; });
+  d += `H${x(stop)}`;
+  el('path', { class: 'step', d }, svg);
+  el('line', { class: 'baseline', x1: m.left, x2: W - m.right, y1: m.top + ih, y2: m.top + ih }, svg);
+
+  // markers + tooltips (skipped when there are too many to tell apart)
+  const countBefore = (t) => lowerBound(trips, t + 1);
+  const marks = el('g', {}, svg);
+  const showMarks = n + ignored.length <= 400;
+  const mark = (t, cls, label) => {
+    const cx = x(t);
+    const cy = y(countBefore(t));
+    const dot = showMarks ? el('circle', { class: cls, cx, cy, r: cls === 'trip-dot' ? 3.5 : 3 }, marks) : null;
+    const hit = el('circle', { class: 'hit', cx, cy, r: 8 }, svg);
+    hit.addEventListener('pointermove', (evt) => { dot && dot.classList.add('is-hover'); showTip(label, evt); });
+    hit.addEventListener('pointerleave', () => { dot && dot.classList.remove('is-hover'); hideTip(); });
+  };
+  if (showMarks) {
+    ignored.forEach((t) => mark(t, 'ignored-dot', `${fmtDateTime(t)}:${pad(new Date(t).getSeconds())}<br>Press while the train was running, not counted`));
+    trips.forEach((t, i) => mark(t, 'trip-dot', `${fmtDateTime(t)}:${pad(new Date(t).getSeconds())}<br><strong>Trip ${i + 1}</strong> in this period`));
+  }
+  if (n) {
+    el('text', { class: 'peak-label', x: Math.min(W - m.right - 4, x(stop) - 4), y: y(n) - 8, 'text-anchor': 'end' }, svg).textContent = `${n.toLocaleString('en-GB')} trip${n === 1 ? '' : 's'}`;
+  } else {
+    el('text', { class: 'empty', x: m.left + iw / 2, y: m.top + ih / 2, 'text-anchor': 'middle' }, svg).textContent = 'No trips in this period';
+  }
 }
 
 // --- weekday x hour heatmap -----------------------------------------------

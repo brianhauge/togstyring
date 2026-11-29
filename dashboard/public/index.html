@@ -17,6 +17,7 @@
   <main>
     <section class="tiles" aria-label="Summary for the selected period">
       <div class="tile"><span class="tile-label">Presses</span><span class="tile-value" id="t-total">–</span></div>
+      <div class="tile"><span class="tile-label">Trips</span><span class="tile-value" id="t-trips">–</span></div>
       <div class="tile"><span class="tile-label">Busiest hour</span><span class="tile-value" id="t-peak">–</span></div>
       <div class="tile"><span class="tile-label">Average per day</span><span class="tile-value" id="t-avg">–</span></div>
       <div class="tile"><span class="tile-label">Last press</span><span class="tile-value" id="t-last">–</span></div>
@@ -38,6 +39,17 @@
       </div>
       <p class="range" id="range-label"></p>
       <div class="chart" id="timeline"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>Trips</h2>
+          <p class="hint">Running total of round trips in the selected period. A press only starts a trip once the previous one has finished (about 44&nbsp;s); presses while the train is still running are shown as open circles and not counted.</p>
+          <p class="range" id="trips-summary"></p>
+        </div>
+      </div>
+      <div class="chart" id="trips"></div>
     </section>
 
     <section class="card">
