@@ -38,6 +38,16 @@ Java Spring Boot service that bridges MQTT messages to REST API calls.
 
 [Read more →](mqtt-bridge/README.md)
 
+### 4. Dashboard (`dashboard/`)
+Web dashboard showing when the start button is pressed, i.e. when the train runs.
+
+**Features:**
+- Zoomable timeline of button presses (drag or click a bar to zoom in)
+- Time-of-day chart (1 h / 30 min / 15 min) and a weekday × hour heatmap
+- Static page served by nginx, which proxies `/api` to the REST API
+
+[Read more →](dashboard/README.md)
+
 ## Architecture
 
 ```
@@ -85,10 +95,11 @@ docker-compose up --build
 ```
 
 This starts:
-- PostgreSQL database (port 5432)
+- PostgreSQL database (port 5434)
 - REST API (port 8080)
 - Mosquitto MQTT broker (port 1883)
-- MQTT bridge service (port 8081)
+- MQTT bridge service (port 8083)
+- Dashboard (port 8082)
 
 ### 2. Configure ESP32
 
@@ -114,9 +125,12 @@ pio device monitor
 | Service | Port | Description |
 |---------|------|-------------|
 | REST API | 8080 | HTTP REST API endpoints |
-| MQTT Broker | 1883 | Mosquitto MQTT broker |
-| MQTT Bridge | 8081 | MQTT to REST bridge service |
-| PostgreSQL | 5432 | Database |
+| MQTT Broker | 1883 | Mosquitto MQTT broker (only used when not using Home Assistant's broker) |
+| MQTT Bridge | 8083 | MQTT to REST bridge service (container port 8081) |
+| Dashboard | 8082 | Train dashboard (http://localhost:8082) |
+| PostgreSQL | 5434 | Database (container port 5432) |
+
+Host ports can be changed in `.env` (`POSTGRES_HOST_PORT`, `API_HOST_PORT`, `MOSQUITTO_HOST_PORT`, `MOSQUITTO_WS_HOST_PORT`, `BRIDGE_HOST_PORT`, `DASHBOARD_HOST_PORT`). The defaults avoid ports already used on the Raspberry Pi.
 
 ## API Endpoints
 
@@ -224,6 +238,12 @@ mqtt-bridge:
 │   ├── platformio.ini
 │   ├── deploy.bat
 │   ├── deploy.ps1
+│   └── README.md
+├── dashboard/                    # Web dashboard (nginx + static JS)
+│   ├── public/
+│   ├── dev/mock_api.py
+│   ├── Dockerfile
+│   ├── nginx.conf
 │   └── README.md
 ├── docker-compose.yml            # Docker orchestration
 ├── .env.example                  # Environment variables template

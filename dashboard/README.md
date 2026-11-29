@@ -1,0 +1,46 @@
+# Train Dashboard
+
+A web dashboard that shows when the start button is pressed, which is when the train runs.
+
+## Charts
+
+- **Button presses over time:** bars per minute, hour, day, week or month, chosen automatically from the zoom level.
+  - Drag across the chart to zoom into that period, or click a bar to zoom into it.
+  - **Zoom out** doubles the period. The presets show the last 24 h, 7 days, 30 days, or all data.
+- **Time of day:** every press in the selected period, grouped by time of day in 1 h, 30 min or 15 min slots. The busiest slot is labelled, and **Show as table** lists the numbers.
+- **Weekday × hour:** a heatmap of the selected period showing which hours on which weekdays the train runs.
+- **Summary tiles:** presses in the period, busiest hour, average per day, and the last press.
+
+All charts follow the period selected in the timeline. The page reloads its data every minute.
+
+## How it works
+
+The page is plain HTML, CSS and JavaScript with no build step and no external dependencies. It's served by nginx, which proxies `/api/` to the REST API (`http://api:8080`). The page reads `GET /api/train/detection`, which returns every recorded press, and does all grouping in the browser.
+
+Timestamps from the API are local Danish time without an offset (that's how the ESP32 sends them), so the browser reads them as local time.
+
+```
+ESP32 --MQTT--> mqtt-bridge --POST--> api --> PostgreSQL
+                                       ^
+                       dashboard --GET /api/train/detection
+```
+
+## Run
+
+With the rest of the stack, from the repository root:
+
+```bash
+docker compose up -d --build dashboard
+```
+
+Open http://localhost:8082.
+
+## Develop without the backend
+
+`dev/mock_api.py` serves `public/` and answers the API call with generated presses. They cluster in the morning and late afternoon, with more at weekends.
+
+```bash
+python3 dashboard/dev/mock_api.py --port 8090 --days 60
+```
+
+Open http://localhost:8090. Edit the files in `public/` and reload the page.

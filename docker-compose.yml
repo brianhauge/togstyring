@@ -9,7 +9,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_HOST_PORT:-5434}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -29,8 +29,10 @@ services:
       DATABASE_URL: ${DATABASE_URL:-jdbc:postgresql://postgres:5432/${POSTGRES_DB:-datetime_db}}
       DATABASE_USERNAME: ${DATABASE_USERNAME:-${POSTGRES_USER:-postgres}}
       DATABASE_PASSWORD: ${DATABASE_PASSWORD:-${POSTGRES_PASSWORD:-postgres}}
+      JAVA_TOOL_OPTIONS: ${API_JAVA_OPTS:--Xmx192m -XX:+UseSerialGC}
+    mem_limit: 448m
     ports:
-      - "8080:8080"
+      - "${API_HOST_PORT:-8080}:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -41,8 +43,8 @@ services:
     image: eclipse-mosquitto:2
     container_name: mqtt-broker
     ports:
-      - "1883:1883"
-      - "9001:9001"
+      - "${MOSQUITTO_HOST_PORT:-1883}:1883"
+      - "${MOSQUITTO_WS_HOST_PORT:-9001}:9001"
     volumes:
       - mosquitto_data:/mosquitto/data
       - mosquitto_logs:/mosquitto/log
@@ -62,11 +64,26 @@ services:
       MQTT_USERNAME: "${MQTT_USERNAME:-}"
       MQTT_PASSWORD: "${MQTT_PASSWORD:-}"
       API_BASE_URL: ${API_BASE_URL:-http://api:8080}
+      JAVA_TOOL_OPTIONS: ${BRIDGE_JAVA_OPTS:--Xmx128m -XX:+UseSerialGC}
+    mem_limit: 320m
     ports:
-      - "8081:8081"
+      - "${BRIDGE_HOST_PORT:-8083}:8081"
     depends_on:
       - api
       - mqtt-broker
+    networks:
+      - datetime-network
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile
+    container_name: train-dashboard
+    ports:
+      - "${DASHBOARD_HOST_PORT:-8082}:80"
+    depends_on:
+      - api
     networks:
       - datetime-network
     restart: unless-stopped
