@@ -48,11 +48,13 @@ Edit `src/secrets.h` with your WiFi and MQTT settings:
 ```cpp
 #define WIFI_SSID "your_wifi_ssid"
 #define WIFI_PASSWORD "your_wifi_password"
-#define MQTT_SERVER "192.168.1.xxx"
+#define MQTT_SERVER "192.168.1.107"
 #define MQTT_PORT 1883
 #define MQTT_USER "your_mqtt_username"
 #define MQTT_PASSWORD "your_mqtt_password"
 ```
+
+`MQTT_SERVER` is the Mosquitto add-on in the Home Assistant VM, `192.168.1.107`. Don't use the Raspberry Pi host (`192.168.1.36`): it doesn't run a broker on port 1883. Use the IP rather than a hostname, because the ESP32 may not use Pi-hole for DNS.
 
 ### 3. Build and Upload
 
@@ -229,7 +231,7 @@ All dependencies are automatically managed by PlatformIO:
 ### MQTT Connection Failed (rc=-2)
 - MQTT broker is not reachable
 - Check network connectivity
-- Verify MQTT server IP address
+- Verify `MQTT_SERVER` is `192.168.1.107` (the Home Assistant VM), not the Pi at `192.168.1.36`
 
 ### MQTT Connection Failed (rc=5)
 - Authentication failed

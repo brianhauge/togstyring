@@ -192,7 +192,7 @@ To use Home Assistant's MQTT broker:
 ```yaml
 mqtt-bridge:
   environment:
-    MQTT_BROKER_URL: tcp://your-homeassistant-ip:1883
+    MQTT_BROKER_URL: tcp://192.168.1.107:1883
     MQTT_USERNAME: "your_mqtt_user"
     MQTT_PASSWORD: "your_mqtt_password"
 ```
@@ -315,7 +315,7 @@ docker logs datetime-api
 
 1. Verify WiFi credentials in `esp32/src/secrets.h`
 2. Check serial monitor output: `pio device monitor`
-3. Ensure MQTT broker is accessible from ESP32's network
+3. Ensure `MQTT_SERVER` in `secrets.h` is `192.168.1.107` (the Home Assistant VM's Mosquitto broker), not the Pi at `192.168.1.36`
 
 ## Contributing
 
