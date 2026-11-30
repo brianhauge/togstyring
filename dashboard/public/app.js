@@ -839,11 +839,26 @@ let liveRaf = null;
 const startLive = () => { if (liveRaf === null) liveRaf = requestAnimationFrame(liveFrame); };
 
 // ---------------------------------------------------------------- tabs
-const TABS = ['overview', 'live', 'settings'];
+// Settings can only be changed from the local network (nginx enforces it), so
+// the tab stays hidden until /api/access says this browser is on the LAN.
+const ALL_TABS = ['overview', 'live', 'settings'];
+let TABS = ALL_TABS.filter((t) => t !== 'settings');
+async function checkAccess(wanted) {
+  let local = false;
+  try {
+    const res = await fetch('api/access', { cache: 'no-store' });
+    local = res.ok && (await res.json()).local === true;
+  } catch { /* stay read-only */ }
+  TABS = local ? ALL_TABS : ALL_TABS.filter((t) => t !== 'settings');
+  $('tab-settings').hidden = !local;
+  if (local && wanted === 'settings') showTab('settings');
+  if (!local && state.tab === 'settings') showTab('overview');
+}
+
 function showTab(name, focus = false) {
   if (!TABS.includes(name)) name = 'overview';
   state.tab = name;
-  for (const t of TABS) {
+  for (const t of ALL_TABS) {
     const btn = $(`tab-${t}`);
     const on = t === name;
     btn.setAttribute('aria-selected', String(on));
@@ -880,7 +895,9 @@ window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer
 let lastPoll = 0;
 const poll = () => { lastPoll = Date.now(); load(); };
 $('live-speed').textContent = speedLabel(state.tripMs);
-showTab(location.hash.slice(1));
+const initialTab = location.hash.slice(1);
+showTab(initialTab);
+checkAccess(initialTab);
 poll();
 setInterval(() => {
   if (!document.hidden && Date.now() - lastPoll >= (state.tab === 'live' ? LIVE_REFRESH_MS : REFRESH_MS)) poll();

@@ -5,7 +5,8 @@
 
 Serves dashboard/public/ and answers GET /api/train/detection with fake
 presses in the same JSON shape as the real API (local timestamps, newest
-first), plus GET/PUT /api/settings (kept in memory). The newest press is
+first), plus GET/PUT /api/settings (kept in memory) and
+GET /api/access (always local, so the Settings tab shows). The newest press is
 20 seconds before start-up, so the Live tab shows the train running. The train mostly runs in the morning and late afternoon, more at
 weekends, so the time-of-day charts have something to show.
 """
@@ -63,6 +64,8 @@ class Handler(SimpleHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/api/train/detection":
             self.send_json(self.data)
+        elif path == "/api/access":
+            self.send_json({"local": True})   # nginx answers this in production
         elif path == "/api/settings":
             self.send_json(SETTINGS)
         else:
