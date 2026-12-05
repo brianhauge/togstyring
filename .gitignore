@@ -40,6 +40,10 @@ esp32/.pio/
 esp32/.vscode/
 esp32/src/secrets.h
 
+# ESP32-CAM
+esp32cam/.pio/
+esp32cam/.vscode/
+
 # Docker
 *.env
 docker-compose.override.yml

@@ -239,6 +239,10 @@ mqtt-bridge:
 │   ├── deploy.bat
 │   ├── deploy.ps1
 │   └── README.md
+├── esp32cam/                     # ESP32-CAM live video stream (rides in the train)
+│   ├── src/
+│   ├── platformio.ini
+│   └── README.md
 ├── dashboard/                    # Web dashboard (nginx + static JS)
 │   ├── public/
 │   ├── dev/mock_api.py
