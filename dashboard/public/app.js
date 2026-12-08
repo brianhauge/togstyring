@@ -320,7 +320,7 @@ function renderTimeline() {
   const buckets = [];
   for (let b = floorTo(start, unit); b < end; b = addUnit(b, unit)) buckets.push({ start: b, end: addUnit(b, unit), count: 0 });
   let bi = 0;
-  for (const t of state.times) {
+  for (const t of state.trips) {
     if (t < buckets[0].start) continue;
     if (t >= end) break;
     while (bi < buckets.length && t >= buckets[bi].end) bi++;
@@ -331,7 +331,7 @@ function renderTimeline() {
   const ys = yScale(Math.max(...buckets.map((b) => b.count)));
   const y = (v) => m.top + ih - (v / ys.max) * ih;
 
-  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Button presses over time' }, host);
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Train trips over time' }, host);
   const clipId = 'tl-clip';
   el('rect', { x: m.left, y: 0, width: iw, height: H }, el('clipPath', { id: clipId }, el('defs', {}, svg)));
 
@@ -367,8 +367,8 @@ function renderTimeline() {
   }
   el('line', { class: 'baseline', x1: m.left, x2: W - m.right, y1: m.top + ih, y2: m.top + ih }, svg);
 
-  if (!state.times.length) {
-    el('text', { class: 'empty', x: m.left + iw / 2, y: m.top + ih / 2, 'text-anchor': 'middle' }, svg).textContent = 'No button presses recorded yet';
+  if (!state.trips.length) {
+    el('text', { class: 'empty', x: m.left + iw / 2, y: m.top + ih / 2, 'text-anchor': 'middle' }, svg).textContent = 'No trips recorded yet';
   }
 
   // interaction: hover = tooltip, drag = zoom to selection, click = zoom into bar
@@ -410,7 +410,7 @@ function renderTimeline() {
     setHover(b);
     if (b) {
       const more = b.count > 0 && b.end - b.start > MIN_SPAN ? '<br><span style="opacity:.75">Click to zoom in</span>' : '';
-      showTip(`${bucketLabel(b.start, b.end, unit)}<br><strong>${plural(b.count, 'press')}</strong>${more}`, evt);
+      showTip(`${bucketLabel(b.start, b.end, unit)}<br><strong>${b.count.toLocaleString('en-GB')} trip${b.count === 1 ? '' : 's'}</strong>${more}`, evt);
     } else hideTip();
   });
   overlay.addEventListener('pointerleave', () => { if (!drag) { setHover(null); hideTip(); } });

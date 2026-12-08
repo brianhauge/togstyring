@@ -4,7 +4,7 @@ A web dashboard that shows when the start button is pressed, which is when the t
 
 ## Charts
 
-- **Button presses over time:** bars per minute, hour, day, week or month, chosen automatically from the zoom level.
+- **Trips over time:** trip starts as bars per minute, hour, day, week or month, chosen automatically from the zoom level.
   - Drag across the chart to zoom into that period, or click a bar to zoom into it.
   - **Zoom out** doubles the period. The presets show the last 24 h, 7 days, 30 days, or all data.
 - **Time of day:** every press in the selected period, grouped by time of day in 1 h, 30 min or 15 min slots. The busiest slot is labelled, and **Show as table** lists the numbers.
